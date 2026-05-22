@@ -1,0 +1,183 @@
+openapi: 3.0.3
+info:
+  title: Aggregator API
+  version: "1.0.0"
+  description: |
+    API para consulta de métricas processadas por desenvolvedor.
+    Endpoints:
+      - GET /health
+      - GET /metrics/{developer_id}
+      - GET /metrics/{developer_id}/summary
+servers:
+  - url: http://localhost:8080
+    
+paths:
+  /health:
+    get:
+      summary: Checagem de saúde da aplicação
+      description: Verifica saúde da fila e do repositório (SQS e DynamoDB).
+      responses:
+        "200":
+          description: Serviço saudável
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthOK"
+        "503":
+          description: Componente indisponível
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthUnhealthy"
+
+  /metrics/{developer_id}:
+    get:
+      summary: Lista eventos processados por desenvolvedor
+      parameters:
+        - in: path
+          name: developer_id
+          required: true
+          schema:
+            type: string
+          description: ID do desenvolvedor (string)
+      responses:
+        "200":
+          description: Lista de eventos processados
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ProcessedEvent"
+        "400":
+          description: Parâmetro inválido ou ausente
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Erro interno do servidor
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /metrics/{developer_id}/summary:
+    get:
+      summary: Resumo de métricas por desenvolvedor
+      parameters:
+        - in: path
+          name: developer_id
+          required: true
+          schema:
+            type: string
+          description: ID do desenvolvedor (string)
+      responses:
+        "200":
+          description: Resumo encontrado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Summary"
+        "400":
+          description: Parâmetro inválido ou ausente
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Resumo não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Erro interno do servidor
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+components:
+  schemas:
+    HealthOK:
+      type: object
+      properties:
+        status:
+          type: string
+          example: healthy
+    HealthUnhealthy:
+      type: object
+      properties:
+        status:
+          type: string
+          example: unhealthy
+        sqs:
+          type: string
+          description: mensagem de erro do componente SQS (quando aplicável)
+        dynamodb:
+          type: string
+          description: mensagem de erro do componente DynamoDB (quando aplicável)
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
+          example: "mensagem de erro"
+    ProcessedEvent:
+      type: object
+      properties:
+        event_id:
+          type: string
+          description: UUID v4 do evento
+        developer_id:
+          type: string
+        metric_type:
+          type: string
+          description: commits | pull_requests | review_time_minutes
+        value:
+          type: integer
+          format: int32
+        repository:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+          description: timestamp do evento original (RFC3339)
+        processed_at:
+          type: string
+          format: date-time
+          description: timestamp em que o evento foi processado (RFC3339)
+        processor_id:
+          type: string
+      required:
+        - event_id
+        - developer_id
+        - metric_type
+        - value
+        - timestamp
+        - processed_at
+        - processor_id
+    Summary:
+      type: object
+      properties:
+        developer_id:
+          type: string
+        total_commits:
+          type: integer
+          format: int32
+        total_pull_requests:
+          type: integer
+          format: int32
+        avg_review_time_minutes:
+          type: number
+          format: double
+        events_processed:
+          type: integer
+          format: int32
+        last_activity:
+          type: string
+          format: date-time
+      required:
+        - developer_id
+        - events_processed
